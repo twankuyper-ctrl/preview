@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Private preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600;700&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style id="lockcss">
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#132642;color:#fff;font:17px/1.5 'PT Sans',Arial,sans-serif}
+form{width:min(400px,100%)}h1{font:600 38px/1.1 Jost,sans-serif;margin:0 0 10px}label{display:block;font-weight:700;margin:24px 0 6px}
+input{width:100%;min-height:52px;padding:10px 14px;font:18px 'PT Sans',Arial,sans-serif;border:0;border-radius:3px;color:#132642;background:#fff}
+button{width:100%;min-height:52px;margin-top:12px;border:0;border-radius:3px;background:#ff5a1f;color:#160a04;font:600 18px Jost,sans-serif;cursor:pointer}button:disabled{opacity:.7}
+:focus-visible{outline:3px solid #2ba2f0;outline-offset:3px}p{margin:0}#say{min-height:26px;margin-top:12px}.show{display:flex;gap:10px;align-items:center;font-weight:400;margin:10px 0 0;min-height:44px}.show input{width:22px;min-height:22px;height:22px;margin:0}
+</style></head><body>
+<form id="lock"><h1>Private preview</h1><p>This website is a design concept. Enter the password you were given.</p>
+<label for="pw">Password</label><input id="pw" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+<label class="show"><input id="see" type="checkbox">Show password</label><button id="go">Open the website</button><p id="say" role="status"></p></form>
+<script>
+(() => {
+  const $ = i => document.getElementById(i), file = fetch('site.bin').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }); file.catch(() => {});
+  $('see').onchange = e => $('pw').type = e.target.checked ? 'text' : 'password';
+  async function open(word) {
+    const d = new Uint8Array(await file), k = await crypto.subtle.importKey('raw', new TextEncoder().encode(word.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: d.slice(0, 16), iterations: 600000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(16, 28) }, key, d.subarray(28)));
+  }
+  function start(r) {
+    const n = new DataView(r.buffer).getUint32(0), s = JSON.parse(new TextDecoder().decode(r.subarray(4, 4 + n))), url = {};
+    for (const [f, [type, at, len]] of Object.entries(s.pics)) url[f] = URL.createObjectURL(new Blob([r.subarray(4 + n + at, 4 + n + at + len)], { type }));
+    window.PIC = f => url[f] || '';
+    $('lockcss').textContent = s.css; document.title = 'Eurotruss redesign concept'; document.body.innerHTML = s.body;
+    document.querySelectorAll('[data-pic]').forEach(i => i.src = PIC(i.dataset.pic));
+    for (const code of s.js) { const e = document.createElement('script'); e.textContent = code; document.body.append(e); }
+    scrollTo(0, 0);
+  }
+  $('lock').onsubmit = async e => {
+    e.preventDefault(); const word = $('pw').value; $('go').disabled = true; $('say').textContent = 'Opening…';
+    let r; try { r = await open(word); } catch (x) { $('go').disabled = false; $('say').textContent = x && x.name === 'OperationError' ? 'That password is not right. Try again.' : 'The website could not load. Check your connection and refresh.'; $('pw').select(); return; }
+    try { sessionStorage.setItem('preview', word); } catch { } start(r);
+  };
+  let was; try { was = sessionStorage.getItem('preview'); } catch { } if (was) { $('pw').value = was; $('lock').requestSubmit(); }
+})();
+</script></body></html>
